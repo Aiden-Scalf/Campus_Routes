@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="Campus_Routes.vcxproj" Id="cfbdb133-02d2-4246-9ebd-15b6c81106f6" />
+</Solution>
