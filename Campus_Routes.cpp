@@ -11,6 +11,8 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <iomanip>
+#include <cmath>
 
 using namespace std;
 
@@ -160,4 +162,182 @@ int main() {
 	for (const edge& e : adj[h])
 		cout << " " << e.heading << " " << e.dist << " m -> " << V[e.to] << "\n";
 	cout << "lookup(\"Nowhere Hall\") = " << lookup(V, "Nowhere Hall") << "\n";
+}
+
+// R5 shortest / fastest route: Dijkstra with a hand-written binary min-heap
+//
+
+//binary min-heap of vertex indices keyed by d[]. pos[v] tracks where v sits in the heap so
+//DECREASE-KEY can find it in O(1) and then sift it up in O(log V)
+struct MinHeap {
+	vector<int> h;          //heap array of vertex indices
+	vector<int> pos;        //pos[v] = index of v in h, or -1 if not in the heap
+	const vector<double>* key;
+
+	MinHeap(int n, const vector<double>* k) : pos(n, -1), key(k) {}
+	bool empty() const { return h.empty(); }
+	bool less(int a, int b) const { return (*key)[h[a]] < (*key)[h[b]]; }
+	void swapAt(int a, int b) { swap(h[a], h[b]); pos[h[a]] = a; pos[h[b]] = b; }
+
+	void siftUp(int i) {                       //O(log V)
+		while (i > 0 && less(i, (i - 1) / 2)) { swapAt(i, (i - 1) / 2); i = (i - 1) / 2; }
+	}
+	void siftDown(int i) {                     //O(log V)
+		int n = (int)h.size();
+		while (true) {
+			int l = 2 * i + 1, r = l + 1, m = i;
+			if (l < n && less(l, m)) m = l;
+			if (r < n && less(r, m)) m = r;
+			if (m == i) return;
+			swapAt(i, m); i = m;
+		}
+	}
+	void insert(int v) { h.push_back(v); pos[v] = (int)h.size() - 1; siftUp(pos[v]); }   //O(log V)
+	int extractMin() {                         //O(log V): take the root, move last to root, sift down
+		int v = h[0];
+		swapAt(0, (int)h.size() - 1);
+		h.pop_back(); pos[v] = -1;
+		if (!h.empty()) siftDown(0);
+		return v;
+	}
+	void decreaseKey(int v) { siftUp(pos[v]); } //caller already lowered key[v]; O(log V)
+	bool contains(int v) const { return pos[v] != -1; }
+};
+
+//weight functions: shortest uses distance, fastest uses time = distance / speed
+double weightOf(const edge& e, bool fastest) { return fastest ? e.dist / e.speed : e.dist; }
+
+//Dijkstra from source s. fills d[] (best known cost) and pi[] (predecessor on the best path)
+//every vertex is inserted once and extracted once, every edge is relaxed once:
+//O((V + E) log V) with the binary heap. traceSteps > 0 prints the first few EXTRACT-MIN steps
+void dijkstra(const vector<vector<edge>>& adj, const vector<string>& V, int s, bool fastest,
+	vector<double>& d, vector<int>& pi, int traceSteps = 0) {
+	int n = (int)adj.size();
+	d.assign(n, INFINITY);
+	pi.assign(n, -1);
+	d[s] = 0;
+	MinHeap Q(n, &d);
+	for (int v = 0; v < n; v++) Q.insert(v);   //INITIALIZE-SINGLE-SOURCE, Q = all vertices
+	int step = 0;
+	while (!Q.empty()) {
+		int u = Q.extractMin();
+		if (d[u] == INFINITY) break;            //remaining vertices are unreachable
+		if (step < traceSteps) {
+			cout << "  EXTRACT-MIN #" << step + 1 << ": " << V[u] << " (d = " << fixed << setprecision(2) << d[u] << ")\n"; cout.unsetf(ios::fixed);
+		}
+		for (const edge& e : adj[u]) {          //RELAX(u, v, w)
+			double nd = d[u] + weightOf(e, fastest);
+			if (Q.contains(e.to) && nd < d[e.to]) {
+				if (step < traceSteps)
+					{ cout << "      relax " << V[e.to] << ": ";
+					if (d[e.to] == INFINITY) cout << "inf"; else cout << fixed << setprecision(2) << d[e.to];
+					cout << " -> " << fixed << setprecision(2) << nd << "\n"; cout.unsetf(ios::fixed); }
+				d[e.to] = nd; pi[e.to] = u; Q.decreaseKey(e.to);
+			}
+		}
+		step++;
+	}
+}
+
+//R6 path reconstruction: walk pi[] back from t to s, then reverse. O(V)
+vector<int> buildPath(const vector<int>& pi, int s, int t) {
+	vector<int> rev;
+	for (int v = t; v != -1; v = pi[v]) { rev.push_back(v); if (v == s) break; }
+	if (rev.back() != s) return {};             //t not reachable
+	vector<int> path;
+	for (int i = (int)rev.size() - 1; i >= 0; i--) path.push_back(rev[i]);
+	return path;
+}
+
+//finds the edge u -> v in the adjacency list (used to print heading and distance of each leg)
+const edge* findEdge(const vector<vector<edge>>& adj, int u, int v) {
+	for (const edge& e : adj[u]) if (e.to == v) return &e;
+	return nullptr;
+}
+
+//R6 route output: one line per leg, then total distance and total time
+void printRoute(const vector<vector<edge>>& adj, const vector<string>& V, int s, int t, bool fastest, int trace = 0) {
+	vector<double> d; vector<int> pi;
+	dijkstra(adj, V, s, fastest, d, pi, trace);
+	vector<int> path = buildPath(pi, s, t);
+	cout << (fastest ? "Fastest" : "Shortest") << " route, " << V[s] << " to " << V[t] << ":\n";
+	if (path.empty()) { cout << "  no route\n"; return; }
+	double totalDist = 0, totalTime = 0;
+	for (int i = 0; i + 1 < (int)path.size(); i++) {
+		const edge* e = findEdge(adj, path[i], path[i + 1]);
+		cout << "  " << left << setw(28) << V[path[i]] << setw(3) << e->heading << " "
+			<< right << setw(7) << fixed << setprecision(2) << e->dist << " m -> " << V[path[i + 1]] << "\n";
+		totalDist += e->dist; totalTime += e->dist / e->speed;
+	}
+	int secs = (int)lround(totalTime);
+	cout << "Total distance: " << fixed << setprecision(2) << totalDist << " m\n";
+	cout << "Total time: " << setprecision(1) << totalTime << " s (" << secs / 60 << " min " << secs % 60 << " s)\n\n";
+	cout.unsetf(ios::fixed); cout << setprecision(6);
+}
+
+//prompts until the user types a name that is in the vertex list (R5: unknown name -> message + new prompt)
+int promptName(const vector<string>& V, const string& label) {
+	while (true) {
+		cout << label;
+		string s;
+		if (!getline(cin, s)) exit(0);
+		int i = lookup(V, s);
+		if (i != -1) return i;
+		cout << "  Unknown location \"" << s << "\". Try again.\n";
+	}
+}
+
+//Main function: build the data structures (R1 to R4), then answer route queries (R5, R6)
+
+int main(int argc, char** argv) {
+	//R1 load the CSV file, and exit safely if the file wasn't found instead of crashing
+	vector<row> rows = loadCSV("fgcu_campus.csv");
+	if (rows.empty()) {
+		cout << "Could not load fgcu_campus.csv (is it in the working directory?)\n";
+		return 1;
+	}
+
+	//R2 collect every name from both the from and to fields, sort them, then remove duplicates
+	vector<string> names;
+	for (const row& r : rows) {
+		names.push_back(r.from);
+		names.push_back(r.to);
+	}
+	mergesort(names, 0, (int)names.size());
+	vector<string> V = dedupesorted(names);
+
+	//R4 adjacency list: adj[i] holds every edge leaving vertex i
+	//uses O(V + E) space, while a matrix would need 80 x 80 = 6400 cells
+	vector<vector<edge>> adj(V.size());
+	for (const row& r : rows) {
+		adj[lookup(V, r.from)].push_back({ lookup(V, r.to), r.heading, r.dist, r.speed });
+	}
+	int E = 0;
+	for (auto& l : adj) E += (int)l.size();
+	cout << "Loaded " << rows.size() << " rows, V = " << V.size() << ", E = " << E << "\n";
+
+	bool trace = (argc > 1 && string(argv[1]) == "--trace");   //prints the first 3 EXTRACT-MIN steps
+
+	while (true) {
+		cout << "\n[r] route  [l] list locations  [q] quit: ";
+		string c;
+		if (!getline(cin, c)) break;
+		if (c == "q") break;
+		if (c == "l") { for (int i = 0; i < (int)V.size(); i++) cout << "  " << i << " " << V[i] << "\n"; continue; }
+		if (c == "r") {
+			int s = promptName(V, "From: ");
+			int t = promptName(V, "To: ");
+			string mode;
+			while (true) {
+				cout << "shortest, fastest, or both [s/f/b]: ";
+				if (!getline(cin, mode)) return 0;
+				if (mode == "s" || mode == "f" || mode == "b") break;
+			}
+			cout << "\n";
+			if (mode != "f") printRoute(adj, V, s, t, false, trace ? 3 : 0);
+			if (mode != "s") printRoute(adj, V, s, t, true, trace ? 3 : 0);
+		}
+		//R7 tour query goes here: else if (c == "t") { ... }
+
+	}
 }
