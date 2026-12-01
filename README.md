@@ -42,7 +42,7 @@ All sorting, searching, and graph algorithms are written by hand, with no librar
 2. Set the configuration to **Debug** and **x64**.
 3. Build with **Ctrl+Shift+B** and run with **F5**.
 
-`fgcu_campus.csv` has to be in the program's working directory. In Visual Studio that is the folder containing `Campus_Routes.vcxproj`.
+`fgcu_campus.csv` has to be in the program's working directory. In Visual Studio that is the folder containing `Campus_Routes.vcxproj` create another folder named data and store the CSV file there.
 
 Expected output right now:
 
