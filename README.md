@@ -47,7 +47,9 @@ All sorting, searching, and graph algorithms are written by hand, with no librar
 Expected output right now:
 
 ```
-rows: 288 V: 80 Edges (directed): 288
+Loaded 288 rows, V = 80, E = 288
+
+[r] route  [t] tour [l] list locations  [q] quit:
 ```
 
 ## Files
