@@ -31,8 +31,8 @@ This program loads a map of the FGCU campus and answers route and tour queries: 
 | R2 | Build the vertex list: merge sort, then remove duplicates | Done |
 | R3 | Look up a building name to its index (binary search) | Done |
 | R4 | Build the adjacency list | Done |
-| R5, R6 | Shortest and fastest route with Dijkstra, printed leg by leg | In progress |
-| R7 | Tour query: brute force and nearest neighbor | Not started |
+| R5, R6 | Shortest and fastest route with Dijkstra, printed leg by leg | Done |
+| R7 | Tour query: brute force and nearest neighbor | Done |
 
 All sorting, searching, and graph algorithms are written by hand, with no library calls for them.
 
